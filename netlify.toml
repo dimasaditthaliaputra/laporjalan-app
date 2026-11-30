@@ -8,6 +8,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # "foto" adalah kata Indonesia biasa yang muncul di komentar dan kode — bukan nilai rahasia.
+  # SUPABASE_URL juga di-exclude karena URL project (bukan kunci akses) boleh ada di dokumentasi.
+  SECRETS_SCAN_OMIT_KEYS = "SUPABASE_BUCKET,SUPABASE_URL"
 
 [functions]
   directory = "netlify/functions"
