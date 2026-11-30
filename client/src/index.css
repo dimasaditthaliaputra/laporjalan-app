@@ -1,0 +1,110 @@
+@import "@fontsource-variable/inter-tight";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Token halaman publik (landing + login) dari DESIGN.md: kanvas gelap, krem hangat, taksonomi warna. */
+@theme {
+  --color-ink: #0e100f;
+  --color-ink-2: #191919;
+  --color-cream: #fffce1;
+  --color-chalk: #7c7c6f;
+  --color-hair: #42433d;
+  --color-neon: #0ae448;
+  --color-lime: #abff84;
+  --color-orangey: #ff8709;
+  --color-blush: #fec5fb;
+  --color-lilac: #9d95ff;
+  --color-azure: #00bae2;
+  --color-lipstick: #f100cb;
+  --font-site: "Inter Tight Variable", "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(0.985 0.004 190);
+  --foreground: oklch(0.21 0.03 215);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.03 215);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.03 215);
+  --primary: oklch(0.52 0.095 187);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.96 0.012 190);
+  --secondary-foreground: oklch(0.25 0.03 215);
+  --muted: oklch(0.962 0.008 200);
+  --muted-foreground: oklch(0.5 0.03 215);
+  --accent: oklch(0.95 0.03 185);
+  --accent-foreground: oklch(0.3 0.06 190);
+  --destructive: oklch(0.55 0.22 27);
+  --border: oklch(0.91 0.012 200);
+  --input: oklch(0.89 0.014 200);
+  --ring: oklch(0.62 0.1 187);
+}
+
+.dark {
+  --background: oklch(0.17 0.02 225);
+  --foreground: oklch(0.96 0.01 200);
+  --card: oklch(0.21 0.025 225);
+  --card-foreground: oklch(0.96 0.01 200);
+  --popover: oklch(0.21 0.025 225);
+  --popover-foreground: oklch(0.96 0.01 200);
+  --primary: oklch(0.78 0.12 185);
+  --primary-foreground: oklch(0.2 0.03 200);
+  --secondary: oklch(0.27 0.025 225);
+  --secondary-foreground: oklch(0.96 0.01 200);
+  --muted: oklch(0.26 0.022 225);
+  --muted-foreground: oklch(0.72 0.03 210);
+  --accent: oklch(0.3 0.045 200);
+  --accent-foreground: oklch(0.95 0.02 190);
+  --destructive: oklch(0.7 0.19 22);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.68 0.1 187);
+}
+
+@theme inline {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html, body, #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Leaflet harus berada di bawah legenda, dialog, dan panel. */
+.leaflet-container {
+  z-index: 0;
+  font: inherit;
+}
