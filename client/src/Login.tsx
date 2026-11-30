@@ -216,6 +216,16 @@ export default function Login({ onLogin, onBack, initialError = '' }: Props) {
                 ))}
               </div>
               <p className="mt-4 font-site text-[14px] leading-[1.4] text-chalk">Klik untuk mengisi kolom, lalu tekan Masuk.</p>
+              <dl className="mt-3 grid gap-1 font-site text-[13px] leading-[1.45] text-chalk/90">
+                <div>
+                  <dt className="inline font-semibold text-cream">Petugas A: </dt>
+                  <dd className="inline">Klojen, Kauman, Oro-oro Dowo, Rampal Celaket, Sukoharjo, Dinoyo, Sumbersari, Blimbing.</dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-cream">Petugas B: </dt>
+                  <dd className="inline">Sukun, Bandungrejosari, Kotalama, Sawojajar.</dd>
+                </div>
+              </dl>
             </div>
           </div>
         </div>
