@@ -83,6 +83,23 @@ create table if not exists audit_log (
   detail   text
 );
 
+-- Sesi login disimpan di database (bukan memori) agar bekerja di serverless/Netlify Functions dan dapat dicabut.
+-- Yang disimpan hanya hash SHA-256 token; token asli hanya ada di cookie pengguna.
+create table if not exists sesi (
+  token_hash text primary key,
+  user_id    text not null references pengguna(id),
+  exp        timestamptz not null
+);
+create index if not exists idx_sesi_user on sesi (user_id);
+create index if not exists idx_sesi_exp on sesi (exp);
+
+-- Pembatas percobaan login/ganti password (anti tebak password), juga di database agar berlaku lintas instance.
+create table if not exists batas_percobaan (
+  kunci      text primary key,
+  jumlah     int not null,
+  reset_pada timestamptz not null
+);
+
 -- Log dan audit append-only, ditegakkan di database.
 create or replace function tolak_ubah_log() returns trigger language plpgsql set search_path = public, pg_temp as $$
 begin
@@ -434,6 +451,8 @@ alter table laporan         enable row level security;
 alter table foto            enable row level security;
 alter table log_pengerjaan  enable row level security;
 alter table audit_log       enable row level security;
+alter table sesi            enable row level security;
+alter table batas_percobaan enable row level security;
 
 -- Di Supabase, role anon/authenticated mendapat hak default pada objek baru di schema public.
 -- Cabut semuanya, termasuk EXECUTE fungsi (yang secara bawaan terbuka untuk PUBLIC).
@@ -460,11 +479,11 @@ begin
   end loop;
 
   if exists (select 1 from pg_roles where rolname = 'anon') then
-    revoke all on table pengguna, petugas_wilayah, laporan, foto, log_pengerjaan, audit_log from anon;
+    revoke all on table pengguna, petugas_wilayah, laporan, foto, log_pengerjaan, audit_log, sesi, batas_percobaan from anon;
     revoke all on all sequences in schema public from anon;
   end if;
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
-    revoke all on table pengguna, petugas_wilayah, laporan, foto, log_pengerjaan, audit_log from authenticated;
+    revoke all on table pengguna, petugas_wilayah, laporan, foto, log_pengerjaan, audit_log, sesi, batas_percobaan from authenticated;
     revoke all on all sequences in schema public from authenticated;
   end if;
 end;

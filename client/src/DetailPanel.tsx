@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ImagePlus, Pencil } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Lock, Pencil } from 'lucide-react';
 import { call, errorMessage } from './api';
 import BuktiPicker from './BuktiPicker';
 import { DetailSkeleton } from './skeletons';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Combobox } from '@/components/combobox';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import type { Config, Detail, Foto, LogEntry, Notify, User } from './types';
@@ -98,7 +98,7 @@ export default function DetailPanel({ id, user, config, onBack, onEdit, onChange
         <span>{fmtTime(d.tanggal)}</span>
         {d.pelapor_nama && <span>Pelapor: {d.pelapor_nama}</span>}
       </div>
-      <p className="my-2 break-words whitespace-pre-wrap">{d.deskripsi}</p>
+      <p className="my-2 wrap-break-word whitespace-pre-wrap">{d.deskripsi}</p>
       {d.dapat_diedit && (
         <Button type="button" variant="outline" size="sm" onClick={() => onEdit(d)}>
           <Pencil aria-hidden />
@@ -144,17 +144,24 @@ export default function DetailPanel({ id, user, config, onBack, onEdit, onChange
           {d.log.map((l) => {
             const { what, note } = logText(l);
             return (
-              <li key={l.id} className="relative before:absolute before:top-1.5 before:-left-[1.4rem] before:size-2.5 before:rounded-full before:bg-primary">
+              <li key={l.id} className="relative before:absolute before:top-1.5 before:left-[-1.4rem] before:size-2.5 before:rounded-full before:bg-primary">
                 <div className="text-xs text-muted-foreground">{fmtTime(l.waktu)} · {l.oleh}</div>
                 <div className="font-semibold">{what}</div>
-                {note && <p className="break-words">{note}</p>}
+                {note && <p className="wrap-break-word">{note}</p>}
               </li>
             );
           })}
         </ol>
       </section>
 
-      {user.peran === 'petugas' && <PetugasControls d={d} config={config} onUpdated={updated} notify={notify} />}
+      {user.peran === 'petugas' && (d.dapat_diproses ? (
+        <PetugasControls d={d} config={config} onUpdated={updated} notify={notify} />
+      ) : (
+        <div role="note" className="mt-6 flex items-start gap-2 rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>Laporan ini di luar wilayah tugas Anda, jadi hanya dapat dilihat. Nama pelapor dan foto bukti juga disembunyikan.</span>
+        </div>
+      ))}
 
       <PreviewHost items={items} index={preview} onIndexChange={setPreview} />
     </div>
@@ -174,7 +181,6 @@ function PetugasControls({ d, config, onUpdated, notify }: ControlsProps) {
   const [logNote, setLogNote] = useState('');
   const [jenis, setJenis] = useState<Foto['jenis']>('sebelum');
   const [file, setFile] = useState<File | null>(null);
-  const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState<'' | 'status' | 'note' | 'foto'>('');
 
   async function run(which: 'status' | 'note' | 'foto', fn: () => Promise<void>) {
@@ -199,7 +205,6 @@ function PetugasControls({ d, config, onUpdated, notify }: ControlsProps) {
     if (file.size > config.maxFotoBytes) throw new Error('Foto harus JPG/PNG maks 2 MB');
     const data = await call<Detail>('POST', `/api/laporan/${d.id}/foto?jenis=${jenis}`, { raw: file });
     setFile(null);
-    setFileKey((k) => k + 1);
     onUpdated(data, `Foto ${jenis} diunggah`);
   });
 
@@ -211,11 +216,17 @@ function PetugasControls({ d, config, onUpdated, notify }: ControlsProps) {
       <CardContent className="grid gap-5 px-4">
         <div className="grid gap-2">
           <Label htmlFor="fotoJenis">Unggah foto (JPG/PNG, maks 2 MB)</Label>
-          <NativeSelect id="fotoJenis" className="w-full" value={jenis} onChange={(e) => setJenis(e.target.value as Foto['jenis'])}>
-            <NativeSelectOption value="sebelum">Sebelum</NativeSelectOption>
-            <NativeSelectOption value="sesudah" disabled={d.status === 'Baru'}>Sesudah</NativeSelectOption>
-          </NativeSelect>
-          <Input key={fileKey} id="fotoFile" type="file" accept="image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <Combobox
+            id="fotoJenis"
+            value={jenis}
+            onChange={(v) => setJenis(v as Foto['jenis'])}
+            options={[
+              { value: 'sebelum', label: 'Sebelum' },
+              { value: 'sesudah', label: 'Sesudah', hint: d.status === 'Baru' ? 'setelah Diproses' : undefined, disabled: d.status === 'Baru' },
+            ]}
+            searchPlaceholder="Cari jenis foto…"
+          />
+          <BuktiPicker files={file ? [file] : []} onChange={(f) => setFile(f[0] ?? null)} max={1} maxBytes={config.maxFotoBytes} disabled={!!busy} onProblem={(m) => notify(m, true)} inputId="fotoFile" satuan="foto" />
           <LoadingButton type="button" variant="outline" loading={busy === 'foto'} disabled={!!busy} onClick={upload}>Unggah foto</LoadingButton>
         </div>
 

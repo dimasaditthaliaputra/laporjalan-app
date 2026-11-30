@@ -68,10 +68,12 @@ function tileConfig(mapTilerKey) {
 export async function createApp({
   databaseUrl, databaseCa, dataDir, uploadDir, supabase, files,
   now = () => new Date(), secureCookies = false, withSeed = false, mapTilerKey = '',
+  autoMigrate = true, // false di serverless: skema sudah diterapkan lewat `npm run db:setup`, jangan menjalankan DDL di tiap cold start
+  trustProxy = false, // true di Netlify Functions: IP klien dibaca dari header yang dipasang Netlify
 }) {
   const tiles = tileConfig(mapTilerKey);
   const db = await openDb({ url: databaseUrl, dataDir, caFile: databaseCa });
-  await ensureSchema(db);
+  if (autoMigrate) await ensureSchema(db);
   const fileStore = files
     ?? (supabase?.url && supabase?.serviceKey
       ? supabaseFiles({ url: supabase.url, serviceKey: supabase.serviceKey, bucket: supabase.bucket })
@@ -79,12 +81,12 @@ export async function createApp({
   const store = createStore(db);
   if (withSeed && (await store.countUsers()) === 0) await seed(db, fileStore, now());
 
-  const sessions = new Map(); // token -> { userId, exp }
+  // Sesi dan pembatas percobaan disimpan di database (bukan memori) supaya berlaku lintas instance/serverless.
+  // Di tabel hanya ada hash token; token asli hanya di cookie pengguna.
+  const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
   // Cabut semua sesi seorang pengguna (nonaktif, hapus, reset/ganti password), kecuali satu token bila diberikan.
-  const revokeSessions = (userId, exceptToken) => {
-    for (const [tok, s] of sessions) if (s.userId === userId && tok !== exceptToken) sessions.delete(tok);
-  };
-  const loginFails = new Map(); // "ip|username" -> { count, resetAt }
+  const revokeSessions = (userId, exceptToken) => store.cabutSesi(userId, exceptToken ? hashToken(exceptToken) : null);
+  const clientIp = (req) => (trustProxy ? req.headers['x-nf-client-connection-ip'] : null) ?? req.socket.remoteAddress;
 
   // ---------- helper request/response ----------
 
@@ -152,13 +154,8 @@ export async function createApp({
 
   async function currentUser(req) {
     const token = parseCookies(req).sid;
-    const s = token && sessions.get(token);
-    if (!s) return null;
-    if (s.exp < now().getTime()) {
-      sessions.delete(token);
-      return null;
-    }
-    return (await store.userById(s.userId)) ?? null;
+    if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+    return (await store.userBySesi(hashToken(token), now())) ?? null;
   }
 
   async function requireUser(req) {
@@ -244,30 +241,28 @@ export async function createApp({
       const body = await readJson(req);
       const username = typeof body.username === 'string' ? body.username.slice(0, 64) : '';
       const password = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
-      const key = `${req.socket.remoteAddress}|${username}`;
+      const key = `${clientIp(req)}|${username}`;
       const t = now().getTime();
-      const f = loginFails.get(key);
-      if (f && f.resetAt > t && f.count >= LOGIN_MAX_FAILS) throw new HttpError(429, 'Terlalu banyak percobaan login. Coba lagi sebentar.');
+      if (await store.terblokir(key, now(), LOGIN_MAX_FAILS)) throw new HttpError(429, 'Terlalu banyak percobaan login. Coba lagi sebentar.');
       const user = await store.userByUsername(username);
       const ok = verifyPassword(password, user?.pass_salt ?? DUMMY.salt, user?.pass_hash ?? DUMMY.hash) && !!user;
       if (!ok) {
-        const cur = f && f.resetAt > t ? f : { count: 0, resetAt: t + LOGIN_WINDOW_MS };
-        cur.count += 1;
-        loginFails.set(key, cur);
+        await store.catatGagal(key, now(), LOGIN_WINDOW_MS);
         throw new HttpError(401, 'Username atau password salah');
       }
-      loginFails.delete(key);
+      await store.hapusGagal(key);
       // Password benar tetapi akun dinonaktifkan: beri tahu pemiliknya (hanya yang tahu password yang melihat pesan ini).
       if (user.aktif === false || user.dihapus_pada) throw new HttpError(403, 'Akun dinonaktifkan. Hubungi admin Dinas PU.');
       const token = crypto.randomBytes(32).toString('hex');
-      sessions.set(token, { userId: user.id, exp: t + SESSION_TTL_MS });
+      await store.buatSesi(hashToken(token), user.id, new Date(t + SESSION_TTL_MS));
+      store.bersihkanSesi(now()).catch(() => {}); // rapikan sesi kedaluwarsa (tidak menahan respons login)
       const cookie = `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}${secureCookies ? '; Secure' : ''}`;
       return json(res, 200, await store.userById(user.id), { 'Set-Cookie': cookie });
     }
 
     if (method === 'POST' && pathname === '/api/logout') {
       const token = parseCookies(req).sid;
-      if (token) sessions.delete(token);
+      if (token && /^[0-9a-f]{64}$/.test(token)) await store.hapusSesi(hashToken(token));
       return json(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
     }
 
@@ -287,22 +282,18 @@ export async function createApp({
     if (method === 'POST' && pathname === '/api/me/password') {
       authorize(user, 'akun:ganti-password');
       const body = await readJson(req);
-      const t = now().getTime();
       const key = `ganti|${user.id}`;
-      const f = loginFails.get(key);
-      if (f && f.resetAt > t && f.count >= LOGIN_MAX_FAILS) throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi sebentar.');
+      if (await store.terblokir(key, now(), LOGIN_MAX_FAILS)) throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi sebentar.');
       const row = await store.passwordRow(user.id);
       const lama = typeof body.lama === 'string' ? body.lama.slice(0, 200) : '';
       if (!row || !verifyPassword(lama, row.pass_salt, row.pass_hash)) {
-        const cur = f && f.resetAt > t ? f : { count: 0, resetAt: t + LOGIN_WINDOW_MS };
-        cur.count += 1;
-        loginFails.set(key, cur);
+        await store.catatGagal(key, now(), LOGIN_WINDOW_MS);
         throw new HttpError(400, 'Password lama salah');
       }
-      loginFails.delete(key);
+      await store.hapusGagal(key);
       const baru = validatePasswordBaru(body.baru, { lama, username: row.username });
       await store.gantiPassword(user.id, hashPassword(baru), now());
-      revokeSessions(user.id, parseCookies(req).sid); // sesi lain (mis. perangkat yang tertinggal) dikeluarkan
+      await revokeSessions(user.id, parseCookies(req).sid); // sesi lain (mis. perangkat yang tertinggal) dikeluarkan
       return json(res, 200, { ok: true });
     }
 
@@ -416,7 +407,7 @@ export async function createApp({
     if (am && method === 'DELETE') {
       authorize(user, 'pengguna:hapus');
       await store.hapusPengguna(user.id, am[1], now());
-      revokeSessions(am[1]);
+      await revokeSessions(am[1]);
       return json(res, 200, await store.listPengguna());
     }
 
@@ -428,14 +419,14 @@ export async function createApp({
         const body = await readJson(req);
         if (!body || typeof body !== 'object' || Object.keys(body).some((k) => k !== 'aktif') || typeof body.aktif !== 'boolean') throw new HttpError(400, 'Kirim { "aktif": true/false }');
         await store.ubahAktif(user.id, targetId, body.aktif, now());
-        if (!body.aktif) revokeSessions(targetId);
+        if (!body.aktif) await revokeSessions(targetId);
         return json(res, 200, await store.listPengguna());
       }
       if (aksi === 'reset-password' && method === 'POST') {
         authorize(user, 'pengguna:reset-password');
         const password = sandiSementara();
         await store.resetPassword(user.id, targetId, hashPassword(password), now());
-        revokeSessions(targetId);
+        await revokeSessions(targetId);
         // Ditampilkan SEKALI kepada admin; yang tersimpan hanya hash-nya.
         return json(res, 200, { password });
       }

@@ -9,7 +9,8 @@ import type { User } from './types';
 const DEMO = [
   { label: 'Warga A', u: 'warga_a', p: 'warga123' },
   { label: 'Warga B', u: 'warga_b', p: 'warga123' },
-  { label: 'Petugas', u: 'petugas', p: 'petugas123' },
+  { label: 'Petugas A', u: 'petugas', p: 'petugas123' },
+  { label: 'Petugas B', u: 'petugas_b', p: 'petugas123' },
   { label: 'Admin', u: 'admin', p: 'password-kuat-minimal-8' },
 ];
 

@@ -9,28 +9,31 @@ const withTime = (r, ...keys) => {
   return out;
 };
 
+// Kode galat dicocokkan sebagai KATA UTUH (\b): "BUKAN_PETUGAS" tidak boleh cocok dengan "BUKAN_PETUGAS_TARGET".
+const kode = (pesan, c) => new RegExp(`\\b${c}\\b`).test(pesan);
+
 // Pesan RAISE EXCEPTION dari fungsi di supabase/schema.sql → error HTTP yang ramah.
 function translate(err, ctx = {}) {
   const m = String(err?.message ?? '');
-  if (m.includes('KUOTA_HARIAN')) return new HttpError(429, `Batas ${ctx.maxPerHari} laporan per hari tercapai`);
-  if (m.includes('STATUS_BERUBAH')) return new HttpError(409, 'Status laporan sudah berubah. Muat ulang halaman.');
-  if (m.includes('FOTO_SESUDAH')) return new HttpError(400, 'Unggah foto sesudah terlebih dahulu');
-  if (m.includes('MAKS_BUKTI')) return new HttpError(400, `Maksimal ${MAX_BUKTI} foto bukti`);
-  if (m.includes('BUKAN_BARU')) return new HttpError(403, 'Foto bukti hanya dapat ditambahkan saat laporan berstatus Baru');
-  if (m.includes('SESUDAH_BARU')) return new HttpError(400, 'Foto sesudah hanya dapat diunggah saat status Diproses atau Selesai');
-  if (m.includes('TIDAK_ADA')) return new HttpError(404, 'Data tidak ditemukan');
+  if (kode(m, 'KUOTA_HARIAN')) return new HttpError(429, `Batas ${ctx.maxPerHari} laporan per hari tercapai`);
+  if (kode(m, 'STATUS_BERUBAH')) return new HttpError(409, 'Status laporan sudah berubah. Muat ulang halaman.');
+  if (kode(m, 'FOTO_SESUDAH')) return new HttpError(400, 'Unggah foto sesudah terlebih dahulu');
+  if (kode(m, 'MAKS_BUKTI')) return new HttpError(400, `Maksimal ${MAX_BUKTI} foto bukti`);
+  if (kode(m, 'BUKAN_BARU')) return new HttpError(403, 'Foto bukti hanya dapat ditambahkan saat laporan berstatus Baru');
+  if (kode(m, 'SESUDAH_BARU')) return new HttpError(400, 'Foto sesudah hanya dapat diunggah saat status Diproses atau Selesai');
+  if (kode(m, 'TIDAK_ADA')) return new HttpError(404, 'Data tidak ditemukan');
   // Lapisan kedua: fungsi database menolak pelaku dengan peran yang salah walau kode server keliru.
-  if (m.includes('BUKAN_WARGA')) return new HttpError(403, 'Hanya warga yang diizinkan');
-  if (m.includes('BUKAN_PETUGAS')) return new HttpError(403, 'Hanya petugas yang diizinkan');
-  if (m.includes('BUKAN_ADMIN')) return new HttpError(403, 'Hanya admin yang diizinkan');
-  if (m.includes('BUKAN_PEMILIK')) return new HttpError(403, 'Anda hanya dapat menambah bukti pada laporan milik sendiri');
-  if (m.includes('PERAN_SENDIRI')) return new HttpError(400, 'Admin tidak dapat mengubah peran dirinya sendiri');
-  if (m.includes('PERAN_TIDAK_VALID')) return new HttpError(400, 'Peran tidak valid');
-  if (m.includes('PENGGUNA_ADA')) return new HttpError(409, 'Username sudah dipakai');
-  if (m.includes('AKUN_SENDIRI')) return new HttpError(400, 'Admin tidak dapat melakukan ini pada akunnya sendiri');
-  if (m.includes('AKUN_NONAKTIF')) return new HttpError(403, 'Akun tidak aktif');
-  if (m.includes('DI_LUAR_WILAYAH')) return new HttpError(403, 'Laporan ini di luar wilayah tugas Anda');
-  if (m.includes('BUKAN_PETUGAS_TARGET')) return new HttpError(400, 'Wilayah hanya untuk akun petugas');
+  if (kode(m, 'BUKAN_WARGA')) return new HttpError(403, 'Hanya warga yang diizinkan');
+  if (kode(m, 'BUKAN_PETUGAS')) return new HttpError(403, 'Hanya petugas yang diizinkan');
+  if (kode(m, 'BUKAN_ADMIN')) return new HttpError(403, 'Hanya admin yang diizinkan');
+  if (kode(m, 'BUKAN_PEMILIK')) return new HttpError(403, 'Anda hanya dapat menambah bukti pada laporan milik sendiri');
+  if (kode(m, 'PERAN_SENDIRI')) return new HttpError(400, 'Admin tidak dapat mengubah peran dirinya sendiri');
+  if (kode(m, 'PERAN_TIDAK_VALID')) return new HttpError(400, 'Peran tidak valid');
+  if (kode(m, 'PENGGUNA_ADA')) return new HttpError(409, 'Username sudah dipakai');
+  if (kode(m, 'AKUN_SENDIRI')) return new HttpError(400, 'Admin tidak dapat melakukan ini pada akunnya sendiri');
+  if (kode(m, 'AKUN_NONAKTIF')) return new HttpError(403, 'Akun tidak aktif');
+  if (kode(m, 'DI_LUAR_WILAYAH')) return new HttpError(403, 'Laporan ini di luar wilayah tugas Anda');
+  if (kode(m, 'BUKAN_PETUGAS_TARGET')) return new HttpError(400, 'Wilayah hanya untuk akun petugas');
   return err;
 }
 
@@ -56,6 +59,35 @@ export function createStore(db) {
         GROUP BY p.id`,
       [id],
     ),
+
+    // ---------- sesi login (di database; hanya hash token yang disimpan) ----------
+    buatSesi: (tokenHash, userId, exp) => q('INSERT INTO sesi (token_hash, user_id, exp) VALUES ($1,$2,$3)', [tokenHash, userId, exp.toISOString()]),
+    hapusSesi: (tokenHash) => q('DELETE FROM sesi WHERE token_hash = $1', [tokenHash]),
+    cabutSesi: (userId, kecualiHash = null) => q('DELETE FROM sesi WHERE user_id = $1 AND ($2::text IS NULL OR token_hash <> $2)', [userId, kecualiHash]),
+    bersihkanSesi: (sekarang) => q('DELETE FROM sesi WHERE exp <= $1', [sekarang.toISOString()]),
+    // Pengguna pemilik sesi yang masih berlaku; null bila sesi tidak ada/kedaluwarsa atau akun nonaktif/dihapus.
+    userBySesi: (tokenHash, sekarang) => one(
+      `SELECT p.id, p.nama, p.peran, p.harus_ganti_password,
+              COALESCE(array_agg(w.kelurahan ORDER BY w.kelurahan) FILTER (WHERE w.kelurahan IS NOT NULL), '{}') AS wilayah
+         FROM sesi s JOIN pengguna p ON p.id = s.user_id LEFT JOIN petugas_wilayah w ON w.petugas_id = p.id
+        WHERE s.token_hash = $1 AND s.exp > $2 AND p.aktif AND p.dihapus_pada IS NULL
+        GROUP BY p.id`,
+      [tokenHash, sekarang.toISOString()],
+    ),
+
+    // ---------- pembatas percobaan (lintas instance) ----------
+    async terblokir(kunci, sekarang, maks) {
+      const r = await one('SELECT jumlah FROM batas_percobaan WHERE kunci = $1 AND reset_pada > $2', [kunci, sekarang.toISOString()]);
+      return !!r && r.jumlah >= maks;
+    },
+    catatGagal: (kunci, sekarang, jendelaMs) => q(
+      `INSERT INTO batas_percobaan (kunci, jumlah, reset_pada) VALUES ($1, 1, $3)
+       ON CONFLICT (kunci) DO UPDATE SET
+         jumlah = CASE WHEN batas_percobaan.reset_pada > $2 THEN batas_percobaan.jumlah + 1 ELSE 1 END,
+         reset_pada = CASE WHEN batas_percobaan.reset_pada > $2 THEN batas_percobaan.reset_pada ELSE $3 END`,
+      [kunci, sekarang.toISOString(), new Date(sekarang.getTime() + jendelaMs).toISOString()],
+    ),
+    hapusGagal: (kunci) => q('DELETE FROM batas_percobaan WHERE kunci = $1', [kunci]),
 
     async laporanById(id) {
       return withTime(await one(`${LAPORAN_SELECT} WHERE l.id = $1`, [id]), 'tanggal');

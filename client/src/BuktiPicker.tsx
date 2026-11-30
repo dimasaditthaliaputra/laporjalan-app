@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dropzone } from '@/components/dropzone';
 import { PhotoThumb, PreviewHost, type PhotoItem } from '@/components/photo';
 import { fmtBytes } from './ui';
-
-const OK_TYPES = ['image/png', 'image/jpeg'];
 
 interface Props {
   files: File[];
@@ -13,13 +12,14 @@ interface Props {
   maxBytes: number;
   disabled?: boolean;
   onProblem: (message: string) => void;
+  inputId?: string; // id input berkas (dipakai label dan pengujian)
+  satuan?: string; // kata untuk pesan batas, mis. "foto bukti"
 }
 
 // Pemilih foto bukti: pratinjau kecil, klik untuk memperbesar di modal, tombol hapus per foto.
 // Pengecekan di sini hanya untuk kenyamanan; server tetap memeriksa tipe dari isi berkas, ukuran, dan jumlah.
 // Nama berkas asli hanya dipakai di pesan kesalahan lokal; yang tersimpan di server adalah nama acak buatan server.
-export default function BuktiPicker({ files, onChange, max, maxBytes, disabled, onProblem }: Props) {
-  const input = useRef<HTMLInputElement>(null);
+export default function BuktiPicker({ files, onChange, max, maxBytes, disabled, onProblem, inputId = 'bukti', satuan = 'foto bukti' }: Props) {
   const [preview, setPreview] = useState<number | null>(null);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -30,17 +30,15 @@ export default function BuktiPicker({ files, onChange, max, maxBytes, disabled, 
     caption: `${fmtBytes(f.size)} · belum diunggah`,
   }));
 
-  function pick(list: FileList | null) {
-    if (!list) return;
+  // Tipe dan ukuran sudah disaring Dropzone; di sini hanya batas jumlah. Satu slot: berkas baru menggantikan yang lama.
+  function tambah(baru: File[]) {
+    if (max === 1) { onChange([baru[0]]); return; }
     const next = [...files];
-    for (const f of Array.from(list)) {
-      if (!OK_TYPES.includes(f.type)) { onProblem(`"${f.name}" bukan JPG/PNG`); continue; }
-      if (f.size > maxBytes) { onProblem(`"${f.name}" lebih dari ${maxBytes / 1024 / 1024} MB`); continue; }
-      if (next.length >= max) { onProblem(`Maksimal ${max} foto bukti`); break; }
+    for (const f of baru) {
+      if (next.length >= max) { onProblem(`Maksimal ${max} ${satuan}`); break; }
       next.push(f);
     }
     onChange(next);
-    if (input.current) input.current.value = ''; // izinkan memilih berkas yang sama lagi
   }
 
   const full = files.length >= max;
@@ -67,14 +65,16 @@ export default function BuktiPicker({ files, onChange, max, maxBytes, disabled, 
           ))}
         </ul>
       )}
-      <input ref={input} id="bukti" type="file" accept="image/png,image/jpeg" multiple className="sr-only" disabled={disabled || full} onChange={(e) => pick(e.target.files)} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={() => input.current?.click()}>
-          <ImagePlus aria-hidden />
-          {files.length ? 'Tambah foto' : 'Pilih foto bukti'}
-        </Button>
-        <span className="text-xs text-muted-foreground">{files.length}/{max} · JPG/PNG, maks {maxBytes / 1024 / 1024} MB</span>
-      </div>
+      <Dropzone
+        id={inputId}
+        multiple={max > 1}
+        disabled={disabled || (full && max > 1)}
+        maxSize={maxBytes}
+        onFiles={tambah}
+        onProblem={onProblem}
+        hint={`${files.length}/${max} · JPG/PNG, maks ${maxBytes / 1024 / 1024} MB`}
+        label={max > 1 ? 'Pilih atau tarik foto ke sini' : 'Pilih atau tarik satu foto ke sini'}
+      />
       <PreviewHost items={items} index={preview} onIndexChange={setPreview} />
     </div>
   );

@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { PGlite } from '@electric-sql/pglite';
 
 const SCHEMA_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'supabase', 'schema.sql');
 
@@ -30,7 +29,8 @@ export async function openDb({ url, dataDir, caFile } = {}) {
     }
     const lokal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
     const ssl = lokal ? false : caFile ? { ca: fs.readFileSync(caFile, 'utf8') } : { rejectUnauthorized: false };
-    const pool = new pg.Pool({ connectionString: url, ssl, max: 5 });
+    // Serverless: tiap instance cukup 1–2 koneksi (atur DB_POOL_MAX); gunakan Session/Transaction pooler Supabase.
+    const pool = new pg.Pool({ connectionString: url, ssl, max: Number(process.env.DB_POOL_MAX) || 5 });
     pool.on('error', (err) => console.error('pg pool:', err.message));
     return {
       kind: 'postgres',
@@ -40,6 +40,8 @@ export async function openDb({ url, dataDir, caFile } = {}) {
     };
   }
   if (dataDir) fs.mkdirSync(dataDir, { recursive: true }); // PGlite tidak membuat folder induk sendiri
+  // Dimuat dinamis: hanya untuk mode lokal/tes, tidak diikutkan ke bundel fungsi serverless.
+  const { PGlite } = await import('@electric-sql/pglite');
   const db = dataDir ? await PGlite.create(dataDir) : await PGlite.create();
   return {
     kind: 'pglite',

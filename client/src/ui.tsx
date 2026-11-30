@@ -7,6 +7,15 @@ import type { Keparahan, Peran, Status } from './types';
 
 export const KEPARAHAN: Record<Keparahan, string> = { 1: 'Ringan', 2: 'Sedang', 3: 'Parah' };
 
+// Kecamatan tiap kelurahan: membantu pencarian di dropdown (ketik "Lowokwaru" menemukan Dinoyo dan Sumbersari).
+export const KECAMATAN: Record<string, string> = {
+  Klojen: 'Klojen', Kauman: 'Klojen', 'Oro-oro Dowo': 'Klojen', 'Rampal Celaket': 'Klojen', Sukoharjo: 'Klojen',
+  Blimbing: 'Blimbing', Dinoyo: 'Lowokwaru', Sumbersari: 'Lowokwaru', Sukun: 'Sukun', Bandungrejosari: 'Sukun',
+  Kotalama: 'Kedungkandang', Sawojajar: 'Kedungkandang',
+};
+
+export const kelurahanOptions = (daftar: string[]) => daftar.map((k) => ({ value: k, label: k, hint: KECAMATAN[k] }));
+
 export const PERAN_LABEL: Record<Peran, string> = { warga: 'Warga', petugas: 'Petugas', admin: 'Admin' };
 
 // Warna marker peta (Leaflet butuh nilai warna langsung, bukan kelas CSS).

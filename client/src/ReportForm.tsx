@@ -2,11 +2,11 @@ import { useState, type SyntheticEvent } from 'react';
 import { CircleAlert, MapPin } from 'lucide-react';
 import { call, errorMessage } from './api';
 import BuktiPicker from './BuktiPicker';
-import { KEPARAHAN, LoadingButton } from './ui';
+import { KEPARAHAN, LoadingButton, kelurahanOptions } from './ui';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Combobox } from '@/components/combobox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import type { Config, Detail, Keparahan, LatLng } from './types';
@@ -70,10 +70,15 @@ export default function ReportForm({ config, existing, pin, onSaved, onCancel }:
 
       <div className="grid gap-2">
         <Label htmlFor="kel">Kelurahan</Label>
-        <NativeSelect id="kel" className="w-full" required value={kelurahan} onChange={(e) => setKelurahan(e.target.value)}>
-          <NativeSelectOption value="">Pilih kelurahan…</NativeSelectOption>
-          {config.kelurahan.map((k) => <NativeSelectOption key={k} value={k}>{k}</NativeSelectOption>)}
-        </NativeSelect>
+        <Combobox
+          id="kel"
+          value={kelurahan}
+          onChange={setKelurahan}
+          options={kelurahanOptions(config.kelurahan)}
+          placeholder="Pilih kelurahan…"
+          searchPlaceholder="Cari kelurahan atau kecamatan…"
+          invalid={!!error && !kelurahan}
+        />
       </div>
 
       <div className="grid gap-2">

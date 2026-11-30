@@ -24,7 +24,7 @@ export default function Dashboard({ user, config }: Props) {
   const [laporan, setLaporan] = useState<Laporan[]>([]);
   const [loaded, setLoaded] = useState(false); // false → skeleton daftar; true → daftar (dengan penanda "memuat" saat filter berubah)
   const [fetching, setFetching] = useState(false);
-  const [filter, setFilter] = useState<Filter>({ status: '', kelurahan: '', saya: false });
+  const [filter, setFilter] = useState<Filter>({ status: '', kelurahan: '', saya: false, wilayah: false });
   const [view, setView] = useState<View>({ mode: 'list' });
   const [pin, setPin] = useState<LatLng | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
@@ -40,6 +40,7 @@ export default function Dashboard({ user, config }: Props) {
     if (filter.status) p.set('status', filter.status);
     if (filter.kelurahan) p.set('kelurahan', filter.kelurahan);
     if (filter.saya) p.set('saya', '1');
+    if (filter.wilayah) p.set('wilayah', '1');
     setFetching(true);
     try {
       const rows = await call<Laporan[]>('GET', `/api/laporan?${p}`);
@@ -111,7 +112,7 @@ export default function Dashboard({ user, config }: Props) {
           <TabsContent value="pengguna">
             {view.mode === 'pengguna' && (
               <Suspense fallback={<ListSkeleton rows={4} />}>
-                <AdminUsers me={user} notify={notify} />
+                <AdminUsers me={user} config={config} notify={notify} />
               </Suspense>
             )}
           </TabsContent>

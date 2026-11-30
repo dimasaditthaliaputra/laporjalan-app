@@ -7,6 +7,8 @@ export interface User {
   id: string;
   nama: string;
   peran: Peran;
+  harus_ganti_password: boolean;
+  wilayah: string[]; // wilayah tugas (hanya bermakna untuk petugas)
 }
 
 export interface Tiles {
@@ -40,6 +42,7 @@ export interface Laporan {
   tanggal: string;
   milik_saya: boolean;
   dapat_diedit: boolean;
+  dapat_diproses: boolean; // petugas: laporan berada di wilayah tugasnya
   pelapor_nama?: string; // hanya dikirim ke petugas
 }
 
@@ -75,6 +78,9 @@ export interface Pengguna {
   username: string;
   nama: string;
   peran: Peran;
+  aktif: boolean;
+  harus_ganti_password: boolean;
+  wilayah: string[];
 }
 
 export interface AuditEntry {
@@ -91,6 +97,7 @@ export interface Filter {
   status: '' | Status;
   kelurahan: string;
   saya: boolean;
+  wilayah: boolean; // petugas: hanya laporan di wilayah tugas
 }
 
 export type View =

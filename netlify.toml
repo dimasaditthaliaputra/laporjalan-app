@@ -1,0 +1,36 @@
+# Deploy ke Netlify: frontend (dist/) di CDN, backend sebagai Netlify Function, data di Supabase.
+# Rahasia (DATABASE_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, MAPTILER_KEY) diisi di dashboard Netlify,
+# bukan di berkas ini. Panduan: NETLIFY.md
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  # PGlite (Postgres tertanam untuk mode lokal/tes) tidak dipakai di produksi dan tidak boleh ikut ter-bundle.
+  external_node_modules = ["@electric-sql/pglite"]
+
+# Satu-satunya rute sisi-klien selain "/" adalah halaman login.
+[[redirects]]
+  from = "/masuk"
+  to = "/index.html"
+  status = 200
+
+# Header keamanan untuk berkas statis (respons /api/* membawa header-nya sendiri dari server).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.maptiler.com https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

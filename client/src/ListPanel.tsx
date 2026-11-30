@@ -1,9 +1,9 @@
 import { MapPinOff } from 'lucide-react';
-import { KEPARAHAN, StatusBadge, fmtTime } from './ui';
+import { KEPARAHAN, StatusBadge, fmtTime, kelurahanOptions } from './ui';
 import { ListSkeleton } from './skeletons';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Combobox } from '@/components/combobox';
 import { cn } from '@/lib/utils';
 import type { Config, Filter, Laporan, User } from './types';
 
@@ -29,17 +29,25 @@ export default function ListPanel({ user, config, laporan, loaded, fetching, fil
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="fStatus" className="text-xs">Status</Label>
-          <NativeSelect id="fStatus" className="w-full" value={filter.status} onChange={(e) => onFilter({ ...filter, status: e.target.value as Filter['status'] })}>
-            <NativeSelectOption value="">Semua</NativeSelectOption>
-            {config.status.map((s) => <NativeSelectOption key={s} value={s}>{s}</NativeSelectOption>)}
-          </NativeSelect>
+          <Combobox
+            id="fStatus"
+            value={filter.status}
+            onChange={(v) => onFilter({ ...filter, status: v as Filter['status'] })}
+            options={[{ value: '', label: 'Semua' }, ...config.status.map((s) => ({ value: s, label: s }))]}
+            placeholder="Semua"
+            searchPlaceholder="Cari status…"
+          />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="fKel" className="text-xs">Kelurahan</Label>
-          <NativeSelect id="fKel" className="w-full" value={filter.kelurahan} onChange={(e) => onFilter({ ...filter, kelurahan: e.target.value })}>
-            <NativeSelectOption value="">Semua</NativeSelectOption>
-            {config.kelurahan.map((k) => <NativeSelectOption key={k} value={k}>{k}</NativeSelectOption>)}
-          </NativeSelect>
+          <Combobox
+            id="fKel"
+            value={filter.kelurahan}
+            onChange={(v) => onFilter({ ...filter, kelurahan: v })}
+            options={[{ value: '', label: 'Semua' }, ...kelurahanOptions(config.kelurahan)]}
+            placeholder="Semua"
+            searchPlaceholder="Cari kelurahan atau kecamatan…"
+          />
         </div>
       </div>
 
@@ -47,6 +55,22 @@ export default function ListPanel({ user, config, laporan, loaded, fetching, fil
         <div className="mt-3 flex items-center gap-2">
           <Checkbox id="fSaya" checked={filter.saya} onCheckedChange={(c) => onFilter({ ...filter, saya: c === true })} />
           <Label htmlFor="fSaya" className="font-medium">Hanya laporan saya</Label>
+        </div>
+      )}
+
+      {user.peran === 'petugas' && (
+        <div className="mt-3 grid gap-2">
+          {user.wilayah.length === 0 ? (
+            <p role="note" className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-sm text-destructive">
+              Anda belum memiliki wilayah tugas, jadi belum dapat mengerjakan laporan. Hubungi admin.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Wilayah tugas: <span className="text-foreground">{user.wilayah.join(', ')}</span></p>
+          )}
+          <div className="flex items-center gap-2">
+            <Checkbox id="fWilayah" checked={filter.wilayah} onCheckedChange={(c) => onFilter({ ...filter, wilayah: c === true })} />
+            <Label htmlFor="fWilayah" className="font-medium">Hanya wilayah tugas saya</Label>
+          </div>
         </div>
       )}
 

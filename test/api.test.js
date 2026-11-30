@@ -344,7 +344,7 @@ test('kode server, database, dan hash password tidak bisa diunduh; /api/me tidak
   }
   const me = await (await warga('a')).get('/api/me');
   assert.deepEqual(Object.keys(me.data).sort(), ['harus_ganti_password', 'id', 'nama', 'peran', 'wilayah']);
-  assert.ok(!/pass|hash|salt/i.test(JSON.stringify(me.data)));
+  assert.ok(!/pass_hash|pass_salt|"hash"|"salt"/i.test(JSON.stringify(me.data)));
 });
 
 // ---------- konfigurasi tile peta ----------
@@ -1163,4 +1163,35 @@ test('skema: peningkatan dari versi tanpa status akun & wilayah; fungsi baru ter
     await db.exec('reset role');
   }
   await db.close();
+});
+
+// ---------- sesi & pembatas di database (dasar untuk serverless) ----------
+
+test('sesi: tersimpan di database sebagai hash (bukan token), terhapus saat logout, dan pembatas login tercatat', async () => {
+  const c = new Client();
+  const l = await c.post('/api/login', { username: 'warga_b', password: 'warga123' });
+  assert.equal(l.status, 200);
+  const token = c.cookie.split('=')[1];
+  assert.match(token, /^[0-9a-f]{64}$/);
+
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const { rows } = await app.db.query('SELECT token_hash, user_id, exp FROM sesi WHERE token_hash = $1', [hash]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].user_id, 'u-warga-b');
+  assert.equal((await app.db.query('SELECT count(*)::int AS n FROM sesi WHERE token_hash = $1', [token])).rows[0].n, 0, 'token asli tidak boleh tersimpan');
+
+  assert.equal((await c.get('/api/me')).status, 200);
+  assert.equal((await c.post('/api/logout')).status, 200);
+  assert.equal((await app.db.query('SELECT count(*)::int AS n FROM sesi WHERE token_hash = $1', [hash])).rows[0].n, 0);
+  assert.equal((await c.get('/api/me')).status, 401);
+
+  // token berbentuk aneh tidak menyentuh database dan ditolak
+  const aneh = new Client();
+  aneh.cookie = "sid=' OR 1=1 --";
+  assert.equal((await aneh.get('/api/me')).status, 401);
+
+  const gagal = await new Client().post('/api/login', { username: 'tidak_ada_xx', password: 'x' });
+  assert.equal(gagal.status, 401);
+  const { rows: b } = await app.db.query("SELECT jumlah FROM batas_percobaan WHERE kunci LIKE '%|tidak_ada_xx'");
+  assert.equal(b[0].jumlah, 1);
 });

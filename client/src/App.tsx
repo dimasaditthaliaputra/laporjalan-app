@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { LogOut, MapPinned } from 'lucide-react';
+import { KeyRound, LogOut, MapPinned } from 'lucide-react';
 import { call, setUnauthorizedHandler } from './api';
 import { useRoute } from './route';
 import { AppSkeleton } from './skeletons';
@@ -9,6 +9,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 import type { Config, User } from './types';
 
 // Bagian besar dimuat saat dibutuhkan: pengunjung belum login tidak mengunduh Dashboard/peta,
@@ -16,6 +17,7 @@ import type { Config, User } from './types';
 const Landing = lazy(() => import('./site/Landing'));
 const Login = lazy(() => import('./Login'));
 const Dashboard = lazy(() => import('./Dashboard'));
+const ChangePassword = lazy(() => import('./ChangePassword'));
 
 const Splash = () => (
   <div role="status" aria-label="Memuat" className="grid min-h-dvh place-items-center bg-ink">
@@ -28,6 +30,7 @@ export default function App() {
   const [config, setConfig] = useState<Config | null>(null);
   const [user, setUser] = useState<User | null | undefined>(undefined); // undefined = memuat, null = belum login
   const [fatal, setFatal] = useState('');
+  const [gantiPw, setGantiPw] = useState(false); // dialog ganti password sukarela
 
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
@@ -86,16 +89,35 @@ export default function App() {
             <LogOut aria-hidden />
             <span className="max-sm:sr-only">Keluar</span>
           </Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Ganti password" title="Ganti password" onClick={() => setGantiPw(true)}>
+            <KeyRound />
+          </Button>
           <ThemeToggle />
         </div>
       </header>
 
-      {config ? (
+      {/* Akun baru / hasil reset: data aplikasi tidak dimuat sampai password sementara diganti. */}
+      {config && !user.harus_ganti_password ? (
         <Suspense fallback={<AppSkeleton />}>
           <Dashboard user={user} config={config} />
         </Suspense>
       ) : (
         <AppSkeleton />
+      )}
+
+      {(user.harus_ganti_password || gantiPw) && (
+        <Suspense fallback={null}>
+          <ChangePassword
+            open
+            forced={user.harus_ganti_password}
+            onOpenChange={setGantiPw}
+            onDone={() => {
+              setUser({ ...user, harus_ganti_password: false });
+              setGantiPw(false);
+              toast.success('Password diganti.');
+            }}
+          />
+        </Suspense>
       )}
 
       <Toaster position="top-center" richColors closeButton />
